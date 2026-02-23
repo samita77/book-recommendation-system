@@ -1,0 +1,5 @@
+﻿10: import { getSeriesLink, parseSeriesString } from '@/lib/series';
+173:                 const currentSeriesParsed = parseSeriesString(bookData.series);
+176:                     const otherSeriesParsed = parseSeriesString(b.series);
+179:                     const idxA = parseSeriesString(a.series!).index ?? 999;
+180:                     const idxB = parseSeriesString(b.series!).index ?? 999;

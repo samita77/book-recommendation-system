@@ -1,0 +1,58 @@
+﻿
+  src\app\books\[id]\page.ts
+x:9:import { useAuth } from 
+'../../../contexts/AuthConte
+xt';
+> src\app\books\[id]\page.ts
+x:10:import { 
+getSeriesLink, 
+parseSeriesString } from 
+'@/lib/series';
+  src\app\books\[id]\page.ts
+x:11:import BookCard from 
+'@/components/BookCard';
+  src\app\books\[id]\page.ts
+x:172:            if 
+(bookData.series && 
+allBooks.length > 0) {
+> src\app\books\[id]\page.ts
+x:173:                const 
+currentSeriesParsed = parseS
+eriesString(bookData.series)
+;
+  src\app\books\[id]\page.ts
+x:174:                const 
+seriesMatch = 
+allBooks.filter(b => {
+  src\app\books\[id]\page.ts
+x:175:                    
+if (!b.series || 
+String(b.id) === 
+String(bookData.id)) return 
+false;
+> src\app\books\[id]\page.ts
+x:176:                    
+const otherSeriesParsed = 
+parseSeriesString(b.series);
+  src\app\books\[id]\page.ts
+x:177:                    
+return currentSeriesParsed.n
+ame?.toLowerCase() === other
+SeriesParsed.name?.toLowerCa
+se();
+  src\app\books\[id]\page.ts
+x:178:                
+}).sort((a, b) => {
+> src\app\books\[id]\page.ts
+x:179:                    
+const idxA = parseSeriesStri
+ng(a.series!).index ?? 999;
+> src\app\books\[id]\page.ts
+x:180:                    
+const idxB = parseSeriesStri
+ng(b.series!).index ?? 999;
+  src\app\books\[id]\page.ts
+x:181:                    
+return idxA - idxB;
+
+

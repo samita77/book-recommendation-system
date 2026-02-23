@@ -1,0 +1,233 @@
+@import "tailwindcss";
+
+@theme {
+  --color-bgPrimary: #dfd9e2;
+  --color-primaryText: #362417;
+  --color-surface: #ffffff;
+  --color-accent: #b88b4a;
+  --color-muted: #c3acce;
+}
+
+:root {
+  --background: #dfd9e2;
+  --foreground: #362417;
+  --color-heading: #362417;
+  --color-body: #553a49;
+  --color-muted-text: rgba(85, 58, 73, 0.6);
+  --color-border: #c3acce;
+  --color-overlay: rgba(54, 36, 23, 0.5);
+  --color-accent-hover: #a27035;
+  --color-on-dark: #362417;
+  --color-on-accent: #362417;
+  --color-link: #553a49;
+  --color-success: #7ecf9a;
+  --color-danger: #e28c8c;
+}
+
+
+body {
+  background-color: var(--background);
+  color: var(--color-body);
+}
+
+h1,
+h2,
+h3,
+h4,
+h5,
+h6 {
+  color: var(--color-heading);
+}
+
+input,
+textarea,
+select {
+  background-color: var(--color-surface) !important;
+  color: var(--color-heading) !important;
+  border-color: var(--color-accent) !important;
+}
+
+input::placeholder,
+textarea::placeholder {
+  color: var(--color-muted-text) !important;
+}
+
+.bg-white,
+.bg-gray-50,
+.bg-gray-100,
+.bg-gray-200 {
+  background-color: var(--color-surface) !important;
+}
+
+.bg-black\/50,
+.bg-black\/60 {
+  background-color: var(--color-overlay) !important;
+}
+
+.text-gray-900,
+.text-gray-800 {
+  color: var(--color-heading) !important;
+}
+
+.text-gray-700,
+.text-gray-600 {
+  color: var(--color-body) !important;
+}
+
+.text-gray-500,
+.text-gray-400,
+.text-gray-300 {
+  color: var(--color-muted-text) !important;
+}
+
+.text-white {
+  color: var(--color-on-dark) !important;
+}
+
+.border-gray-100,
+.border-gray-200,
+.border-gray-300 {
+  border-color: var(--color-border) !important;
+}
+
+.bg-accent {
+  background-color: var(--color-accent) !important;
+  color: var(--color-on-accent) !important;
+}
+
+.bg-indigo-600 {
+  background-color: var(--color-accent) !important;
+}
+
+.bg-indigo-700 {
+  background-color: var(--color-accent-hover) !important;
+}
+
+.bg-blue-500,
+.bg-blue-600,
+.bg-teal-600 {
+  background-color: var(--color-accent) !important;
+}
+
+.bg-blue-700,
+.bg-teal-700 {
+  background-color: var(--color-accent-hover) !important;
+}
+
+.bg-blue-50,
+.bg-blue-100 {
+  background-color: #c3acce !important;
+}
+
+.bg-gray-600,
+.bg-gray-700,
+.bg-gray-800,
+.bg-gray-900 {
+  background-color: #7c617e !important;
+}
+
+.text-indigo-600,
+.text-indigo-700 {
+  color: var(--color-link) !important;
+}
+
+.text-blue-600,
+.text-blue-700 {
+  color: var(--color-accent) !important;
+}
+
+.border-indigo-500,
+.border-indigo-600 {
+  border-color: var(--color-accent) !important;
+}
+
+.border-teal-800 {
+  border-color: var(--color-accent-hover) !important;
+}
+
+.text-bgPrimary {
+  color: var(--color-heading) !important;
+}
+
+.text-bgPrimary\/80 {
+  color: rgba(54, 36, 23, 0.8) !important;
+}
+
+.text-bgPrimary\/60 {
+  color: rgba(54, 36, 23, 0.6) !important;
+}
+
+.text-bgPrimary\/50 {
+  color: rgba(54, 36, 23, 0.5) !important;
+}
+
+.text-bgPrimary\/30 {
+  color: rgba(54, 36, 23, 0.3) !important;
+}
+
+a {
+  color: var(--color-link);
+}
+
+a:hover {
+  color: var(--color-heading);
+}
+
+table thead {
+  background-color: var(--color-surface);
+  color: var(--color-link);
+}
+
+table tbody tr {
+  border-color: var(--color-border);
+}
+
+table tbody tr:nth-child(odd) {
+  background-color: var(--background);
+}
+
+table tbody tr:nth-child(even) {
+  background-color: var(--color-surface);
+}
+
+table tbody tr:hover {
+  background-color: rgba(108, 122, 166, 0.2);
+}
+
+.book-detail-light {
+  background-color: #ffffff;
+  color: #362417;
+}
+
+.book-detail-light .text-gray-900,
+.book-detail-light .text-gray-800 {
+  color: #362417 !important;
+}
+
+.book-detail-light .text-gray-700,
+.book-detail-light .text-gray-600 {
+  color: #553a49 !important;
+}
+
+.book-detail-light .text-gray-500,
+.book-detail-light .text-gray-400,
+.book-detail-light .text-gray-300 {
+  color: rgba(85, 58, 73, 0.6) !important;
+}
+
+.book-detail-light .text-indigo-600,
+.book-detail-light .text-indigo-700 {
+  color: #b88b4a !important;
+}
+
+.book-detail-light .bg-gray-50,
+.book-detail-light .bg-gray-100,
+.book-detail-light .bg-gray-200 {
+  background-color: #ffffff !important;
+}
+
+.book-detail-light .border-gray-100,
+.book-detail-light .border-gray-200,
+.book-detail-light .border-gray-300 {
+  border-color: #c3acce !important;
+}

@@ -1,5 +1,8 @@
 const API_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:3005";
 
+const DEFAULT_BOOKS_CACHE_MS = 2 * 60 * 1000;
+const booksCache = new Map<string, { timestamp: number; data: any }>();
+
 // Shared function to normalize book data
 const normalizeGenres = (value: any): string[] => {
     if (Array.isArray(value)) {
@@ -71,12 +74,24 @@ const handleResponse = async (response: Response) => {
 };
 
 // fetching all books
-export const fetchBooks = async (params?: Record<string, string | number>) => {
+export const fetchBooks = async (
+    params?: Record<string, string | number>,
+    options?: { forceRefresh?: boolean; cacheMs?: number }
+) => {
     try {
         let url = `${API_URL}/books`;
         if (params) {
             const query = new URLSearchParams(params as Record<string, string>).toString();
             url += `?${query}`;
+        }
+
+        const cacheKey = url;
+        const cacheMs = options?.cacheMs ?? DEFAULT_BOOKS_CACHE_MS;
+        if (!options?.forceRefresh) {
+            const cached = booksCache.get(cacheKey);
+            if (cached && Date.now() - cached.timestamp < cacheMs) {
+                return cached.data;
+            }
         }
 
         // Disable cache to ensure fresh data (ratings, etc.)
@@ -85,7 +100,9 @@ export const fetchBooks = async (params?: Record<string, string | number>) => {
         // Check status directly here or use handleResponse? 
         // Using handleResponse keeps consistent error throwing
         const data = await handleResponse(response);
-        return Array.isArray(data) ? data.map(normalizeBook) : data;
+        const normalized = Array.isArray(data) ? data.map(normalizeBook) : data;
+        booksCache.set(cacheKey, { timestamp: Date.now(), data: normalized });
+        return normalized;
     } catch (error) {
         console.error('Error fetching books:', error);
         throw error;
@@ -315,4 +332,51 @@ export const fetchRatingDistribution = async (bookId: number | string) => {
         console.error('Error fetching distribution:', error);
         return { 5: 0, 4: 0, 3: 0, 2: 0, 1: 0 };
     }
+};
+
+// Preferences Sync API
+export const fetchPreferences = async () => {
+    const token = typeof window !== 'undefined' ? localStorage.getItem('token') : null;
+    if (!token) return { shelves: {}, followedAuthors: [], interactions: [] };
+    try {
+        const response = await fetch(`${API_URL}/preferences`, {
+            headers: { 'Authorization': `Bearer ${token}` }
+        });
+        return await handleResponse(response);
+    } catch(e) {
+        console.error(e);
+        return { shelves: {}, followedAuthors: [], interactions: [] };
+    }
+};
+
+export const syncShelf = async (bookId: number, shelfData: any) => {
+    const token = typeof window !== 'undefined' ? localStorage.getItem('token') : null;
+    if (!token) return;
+    try {
+        const response = await fetch(`${API_URL}/preferences/shelves`, {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+                'Authorization': `Bearer ${token}`
+            },
+            body: JSON.stringify({ bookId, shelfData })
+        });
+        return await handleResponse(response);
+    } catch(e) { console.error(e); }
+};
+
+export const syncFollowedAuthor = async (authorId: number) => {
+    const token = typeof window !== 'undefined' ? localStorage.getItem('token') : null;
+    if (!token) return;
+    try {
+        const response = await fetch(`${API_URL}/preferences/authors`, {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+                'Authorization': `Bearer ${token}`
+            },
+            body: JSON.stringify({ authorId })
+        });
+        return await handleResponse(response);
+    } catch(e) { console.error(e); }
 };

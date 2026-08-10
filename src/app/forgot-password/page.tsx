@@ -4,23 +4,47 @@ import React, { useState } from "react";
 import Link from "next/link";
 
 export default function ForgotPasswordPage() {
-  const [email, setEmail] = useState("");
+  const [username, setUsername] = useState("");
   const [isSubmitted, setIsSubmitted] = useState(false);
+  const [resetToken, setResetToken] = useState("");
 
   const [error, setError] = useState("");
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError("");
+    setResetToken("");
 
-    const emailRegex = /^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$/;
-    if (!emailRegex.test(email)) {
-        setError("Please enter a valid email address.");
-        return;
+    if (!username) {
+      setError("Please enter your username.");
+      return;
     }
 
-    // Mock functionality
-    setIsSubmitted(true);
+    try {
+      const response = await fetch("http://localhost:3005/auth/forgot-password", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({ username }),
+      });
+
+      const data = await response.json().catch(() => ({}));
+
+      if (!response.ok) {
+        setError(data.message || "Request failed. Please try again.");
+        return;
+      }
+
+      if (data.resetToken) {
+        setResetToken(data.resetToken);
+      }
+
+      setIsSubmitted(true);
+    } catch (err) {
+      console.error(err);
+      setError("An unexpected error occurred.");
+    }
   };
 
   return (
@@ -29,7 +53,7 @@ export default function ForgotPasswordPage() {
         <div className="text-center">
           <h2 className="text-3xl font-extrabold text-bgPrimary">Reset Password</h2>
           <p className="mt-2 text-sm text-bgPrimary/80">
-            Enter your email to receive reset instructions
+            Enter your username to receive reset instructions
           </p>
         </div>
 
@@ -37,8 +61,21 @@ export default function ForgotPasswordPage() {
           <div className="mt-4 rounded-md bg-green-50 p-4 text-center">
             <h3 className="text-sm font-medium text-green-800">Check your email</h3>
             <div className="mt-2 text-sm text-green-700">
-              <p>Reset link sent to <strong>{email}</strong></p>
+              <p>If the account exists, a reset token was created.</p>
             </div>
+            {resetToken && (
+              <div className="mt-3 text-xs text-green-700 break-all">
+                Reset token (dev only): <strong>{resetToken}</strong>
+                <div className="mt-2">
+                  <Link
+                    href={`/reset-password?token=${encodeURIComponent(resetToken)}`}
+                    className="text-sm font-medium text-accent hover:text-accent/80"
+                  >
+                    Open reset form
+                  </Link>
+                </div>
+              </div>
+            )}
             <div className="mt-4">
               <Link href="/login" className="text-sm font-medium text-accent hover:text-accent/80">
                 Back to Login
@@ -53,17 +90,17 @@ export default function ForgotPasswordPage() {
                 </div>
             )}
             <div>
-              <label htmlFor="email-address" className="sr-only">Email address</label>
+              <label htmlFor="username" className="sr-only">Username</label>
               <input
-                id="email-address"
-                name="email"
-                type="email"
-                autoComplete="email"
+                id="username"
+                name="username"
+                type="text"
+                autoComplete="username"
                 required
                 className="relative block w-full rounded-md border-0 py-1.5 px-3 bg-bgPrimary text-primaryText ring-1 ring-inset ring-primaryText/30 placeholder:text-primaryText/50 focus:z-10 focus:ring-2 focus:ring-inset focus:ring-accent sm:text-sm sm:leading-6"
-                placeholder="Email address"
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
+                placeholder="Username"
+                value={username}
+                onChange={(e) => setUsername(e.target.value)}
               />
             </div>
 

@@ -5,7 +5,7 @@ import { useRouter } from 'next/navigation';
 import { Book } from '@/types';
 import { slugify } from '@/lib/utils';
 import { useAuth } from '@/contexts/AuthContext';
-import { getReviewIndicator } from '@/lib/algorithms';
+import { getReviewIndicator, UserPreferenceTracker } from '@/lib/algorithms';
 
 interface BookCardProps {
   book: Book;
@@ -19,6 +19,13 @@ export default function BookCard({ book }: BookCardProps) {
   const handleCardClick = (e: React.MouseEvent) => {
     if (!user) {
       e.preventDefault();
+      // Track intent before redirecting
+      const tracker = new UserPreferenceTracker();
+      tracker.trackInteraction({
+        bookId: book.id,
+        type: 'click',
+        timestamp: Date.now()
+      });
       router.push('/login');
     }
   };
@@ -27,6 +34,13 @@ export default function BookCard({ book }: BookCardProps) {
     if (e.key === 'Enter' || e.key === ' ') {
       e.preventDefault();
       if (!user) {
+        // Track intent before redirecting
+        const tracker = new UserPreferenceTracker();
+        tracker.trackInteraction({
+          bookId: book.id,
+          type: 'click',
+          timestamp: Date.now()
+        });
         router.push('/login');
         return;
       }
@@ -55,12 +69,15 @@ export default function BookCard({ book }: BookCardProps) {
         )}
         <div className="aspect-[2/3] overflow-hidden rounded-md shadow-sm mb-3 w-full bg-surface">
           {book.image ? (
-            <img
-              src={book.image}
-              alt={`${book.title} cover`}
-              loading="lazy"
-              className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-105"
-            />
+            <>
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src={book.image}
+                alt={`${book.title} cover`}
+                loading="lazy"
+                className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-105"
+              />
+            </>
           ) : (
             <div className="w-full h-full flex items-center justify-center text-bgPrimary font-bold bg-surface/50">
               No Cover

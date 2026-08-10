@@ -3,11 +3,11 @@
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
-import { browseOptions } from "../../data/browseOptions";
-import { links } from "../../data/navLinks";
-import { useAuth } from "../../../contexts/AuthContext";
+import { browseOptions } from "@/app/data/browseOptions";
+import { links } from "@/app/data/navLinks";
+import { useAuth } from "@/contexts/AuthContext";
 import { User, LogOut } from "lucide-react";
-import SearchBar from "../../../components/SearchBar";
+import SearchBar from "@/components/SearchBar";
 
 const Topbar = () => {
     const { user, logout } = useAuth();
@@ -107,7 +107,7 @@ const Topbar = () => {
                                                                     <Link
                                                                         href={option.href!}
                                                                         onClick={() => setIsBrowseOpen(false)}
-                                                                            className={`block px-4 py-2 text-sm ${isActive ? "bg-accent text-primaryText" : "text-bgPrimary hover:bg-accent/80 hover:text-primaryText"
+                                                                        className={`block px-4 py-2 text-sm ${isActive ? "bg-accent text-primaryText" : "text-bgPrimary hover:bg-accent/80 hover:text-primaryText"
                                                                             }`}
                                                                     >
                                                                         {option.label}

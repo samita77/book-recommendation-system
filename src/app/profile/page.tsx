@@ -11,7 +11,7 @@ import { Book } from '@/types';
 export default function ProfilePage() {
     const { user, updateProfile, changePassword, uploadImage, deleteAccount, logout, loading: authLoading } = useAuth();
     const router = useRouter();
-    const [activeTab, setActiveTab] = useState<'shelves' | 'ratings' | 'settings'>('shelves');
+    const [activeTab, setActiveTab] = useState<'shelves' | 'settings'>('shelves');
     const [shelvedBooks, setShelvedBooks] = useState<{ book: Book, shelf: string }[]>([]);
     const [loading, setLoading] = useState(true);
 
@@ -165,7 +165,7 @@ export default function ProfilePage() {
 
             <div className="border-b border-[#C68B59] mb-8">
                 <nav className="flex gap-8">
-                    {['shelves', 'ratings', 'settings'].map((tab) => (
+                    {['shelves', 'settings'].map((tab) => (
                         <button
                             key={tab}
                             onClick={() => setActiveTab(tab as any)}
@@ -214,11 +214,6 @@ export default function ProfilePage() {
                 </div>
             )}
 
-            {activeTab === 'ratings' && (
-                <div className="text-center py-10 text-gray-500">
-                    <p>Ratings history coming soon!</p>
-                </div>
-            )}
 
             {activeTab === 'settings' && (
                 <div className="max-w-2xl mx-auto space-y-10">

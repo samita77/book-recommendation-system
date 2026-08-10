@@ -28,6 +28,22 @@ function BrowseContent() {
     const itemsPerPage = 20;
 
     useEffect(() => {
+        if (genreParam) {
+            const tracker = new UserPreferenceTracker(user?.id);
+            tracker.trackInteraction({
+                type: 'genre_filter',
+                genre: genreParam,
+                timestamp: Date.now()
+            });
+        }
+        if (searchParam) {
+            const tracker = new UserPreferenceTracker(user?.id);
+            tracker.trackInteraction({
+                type: 'search',
+                query: searchParam,
+                timestamp: Date.now()
+            });
+        }
         loadBooks();
         setPage(1); // Reset page on filter change
     }, [genreParam, searchParam, user?.id]);
@@ -39,7 +55,7 @@ function BrowseContent() {
     const loadBooks = async () => {
         setLoading(true);
         try {
-            const allBooks = await fetchBooks() as Book[];
+            const allBooks = await fetchBooks(undefined, { cacheMs: 2 * 60 * 1000 }) as Book[];
 
             // Always prepare discovery data if we're not searching or filtering by genre
             if (!genreParam && !searchParam) {

@@ -69,7 +69,7 @@ export default function SearchSuggestions({
       {!isLoading && suggestions.length > 0 && (
         <ul className="divide-y divide-primaryText/10">
           {suggestions.map((suggestion, index) => (
-            <li key={suggestion.id}>
+            <li key={`${suggestion.type}-${suggestion.id}-${suggestion.title}`}>
               <button
                 type="button"
                 onClick={() => onSelectSuggestion(suggestion)}

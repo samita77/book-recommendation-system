@@ -1,12 +1,12 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { Book } from '@/types';
 import { fetchBooks } from '@/lib/api';
 import {
   sortByPopularity,
-  sortByRating,
+  sortByBayesianRating,
   generateRecommendations,
   UserPreferenceTracker
 } from '@/lib/algorithms';
@@ -15,19 +15,46 @@ import { useAuth } from '@/contexts/AuthContext';
 
 export default function HomePage() {
   const { user } = useAuth();
-  const [allBooks, setAllBooks] = useState<Book[]>([]);
   const [popularBooks, setPopularBooks] = useState<Book[]>([]);
   const [topRatedBooks, setTopRatedBooks] = useState<Book[]>([]);
   const [recommendedBooks, setRecommendedBooks] = useState<Book[]>([]);
+  const [discoverBooks, setDiscoverBooks] = useState<Book[]>([]);
   const [recommendedReason, setRecommendedReason] = useState<string>("");
   const [loading, setLoading] = useState(true);
+  const lastFetchRef = useRef<number>(0);
+  const REFRESH_INTERVAL_MS = 2 * 60 * 1000;
 
   useEffect(() => {
     loadBooks();
   }, [user?.id]);
 
+  useEffect(() => {
+    const shouldRefresh = () => Date.now() - lastFetchRef.current > REFRESH_INTERVAL_MS;
+
+    const handleVisibility = () => {
+      if (document.visibilityState === 'visible' && shouldRefresh()) {
+        loadBooks();
+      }
+    };
+
+    const handleFocus = () => {
+      if (shouldRefresh()) {
+        loadBooks();
+      }
+    };
+
+    window.addEventListener('focus', handleFocus);
+    document.addEventListener('visibilitychange', handleVisibility);
+
+    return () => {
+      window.removeEventListener('focus', handleFocus);
+      document.removeEventListener('visibilitychange', handleVisibility);
+    };
+  }, [user?.id]);
+
   const loadBooks = async () => {
     try {
+      lastFetchRef.current = Date.now();
       const books = await fetchBooks();
 
       if (!Array.isArray(books)) {
@@ -40,16 +67,57 @@ export default function HomePage() {
         book && typeof book === 'object' && book.id && (book.title || book.bookName)
       );
 
-      setAllBooks(validBooks);
-
       // Increase limit to allow scrolling through more books
       const popular = sortByPopularity(validBooks).slice(0, 30);
       setPopularBooks(popular);
 
-      const topRated = sortByRating(validBooks).slice(0, 30);
+      const topRated = sortByBayesianRating(validBooks, 50, 5).slice(0, 30);
       setTopRatedBooks(topRated);
 
       setTopRatedBooks(topRated);
+
+      const getDiscoverBooks = (tracker?: UserPreferenceTracker) => {
+        const recentIds = tracker ? new Set(tracker.getRecentlyViewed(50)) : new Set<number>();
+        const candidates = validBooks.filter(book => !recentIds.has(book.id));
+        const pool = candidates.length > 0 ? candidates : validBooks;
+        const seedBase = user?.id ? String(user.id) : 'guest';
+        const dayKey = new Date().toISOString().slice(0, 10);
+        const seed = `${seedBase}-${dayKey}`;
+
+        const seededRandom = (input: string) => {
+          let hash = 0;
+          for (let i = 0; i < input.length; i += 1) {
+            hash = (hash << 5) - hash + input.charCodeAt(i);
+            hash |= 0;
+          }
+          const x = Math.sin(hash) * 10000;
+          return x - Math.floor(x);
+        };
+
+        const top: Array<{ book: Book; score: number }> = [];
+        const limit = 10;
+
+        pool.forEach((book) => {
+          const score = seededRandom(`${seed}-${book.id}`);
+          if (top.length < limit) {
+            top.push({ book, score });
+            return;
+          }
+
+          let minIndex = 0;
+          for (let i = 1; i < top.length; i += 1) {
+            if (top[i].score < top[minIndex].score) minIndex = i;
+          }
+
+          if (score > top[minIndex].score) {
+            top[minIndex] = { book, score };
+          }
+        });
+
+        return top
+          .sort((a, b) => b.score - a.score)
+          .map(entry => entry.book);
+      };
 
       // Only generate personalized recommendations if user is logged in
       if (user) {
@@ -58,9 +126,11 @@ export default function HomePage() {
         const { books: recommended, reason } = generateRecommendations(validBooks, recentlyViewed, 20, String(user.id));
         setRecommendedBooks(recommended);
         setRecommendedReason(reason);
+        setDiscoverBooks(getDiscoverBooks(tracker));
       } else {
         setRecommendedBooks([]);
         setRecommendedReason("");
+        setDiscoverBooks(getDiscoverBooks());
       }
 
       setLoading(false);
@@ -115,8 +185,8 @@ export default function HomePage() {
         renderBookSection("Top Rated Collections", topRatedBooks, "/browse/top-rated")
       }
 
-      {allBooks.length > 0 &&
-        renderBookSection("Discover Your Library", allBooks.length > 10 ? allBooks.slice(10, 20) : allBooks.slice(0, 10), "/browse/discover")
+      {discoverBooks.length > 0 &&
+        renderBookSection("Discover Your Library", discoverBooks, "/browse/discover")
       }
     </main>
   );

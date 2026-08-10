@@ -141,6 +141,7 @@ export default function BookDetailPage() {
             }
 
             // Fetch Author
+            const candidateMap = new Map<number, Book>();
             if (bookData.authorid) {
                 const authorData = await fetchAuthor(bookData.authorid);
                 setAuthor(authorData);
@@ -158,18 +159,16 @@ export default function BookDetailPage() {
                         )
                     );
                     setAuthorBooks(filteredByAuthor);
+                    filteredByAuthor.forEach(b => candidateMap.set(b.id, b));
                 }
             }
 
-            // Fetch Series and Similar books in parallel if needed, or reuse allBooks fetch
+            // Fetch series candidates only when needed
             let allBooks: Book[] = [];
-            if (bookData.series || true) { // Always fetch all books for recommendations
+            if (bookData.series) {
                 const data = await fetchBooks();
                 allBooks = Array.isArray(data) ? data : [];
-            }
 
-            // Series books
-            if (bookData.series && allBooks.length > 0) {
                 const currentSeriesParsed = parseSeriesString(bookData.series);
                 const seriesMatch = allBooks.filter(b => {
                     if (!b.series || String(b.id) === String(bookData.id)) return false;
@@ -181,11 +180,23 @@ export default function BookDetailPage() {
                     return idxA - idxB;
                 });
                 setSeriesBooks(seriesMatch);
+                seriesMatch.forEach(b => candidateMap.set(b.id, b));
             }
 
+            // If candidate pool is small, fetch full list as a fallback
+            if (candidateMap.size < 20 && allBooks.length === 0) {
+                const data = await fetchBooks();
+                allBooks = Array.isArray(data) ? data : [];
+                allBooks.forEach(b => candidateMap.set(b.id, b));
+            }
+
+            const candidatePool = candidateMap.size > 0
+                ? Array.from(candidateMap.values())
+                : allBooks;
+
             // Similar books
-            if (allBooks.length > 0) {
-                const recommended = getContentBasedRecommendations(bookData, allBooks, 10);
+            if (candidatePool.length > 0) {
+                const recommended = getContentBasedRecommendations(bookData, candidatePool, 10);
                 setSimilarBooks(recommended);
             }
 
@@ -610,12 +621,12 @@ export default function BookDetailPage() {
                                     <div className="grid grid-cols-2 gap-y-4 gap-x-8 text-sm">
                                         <div>
                                             <span className="block font-bold text-[#6c7aa6] mb-1">Format</span>
-                                            <span className="text-[#1b1f2a] font-semibold">{currentEdition?.format || book.editions?.[0]?.format || "Hardcover"}</span>
+                                            <span className="text-[#1b1f2a] font-semibold">{currentEdition?.format || "Hardcover"}</span>
                                         </div>
                                         <div>
                                             <span className="block font-bold text-[#6c7aa6] mb-1">Published</span>
                                             <span className="text-[#1b1f2a] font-semibold">
-                                                {currentEdition?.publishedYear || (currentEdition as any)?.publicationDate || book.year || "Catalog Date N/A"}
+                                                {currentEdition?.publishedYear || (currentEdition as any)?.publicationDate || book.editions?.[0]?.publishedYear || (book.editions?.[0] as any)?.publicationDate || book.year || "Catalog Date N/A"}
                                             </span>
                                         </div>
                                         <div>
@@ -624,11 +635,11 @@ export default function BookDetailPage() {
                                         </div>
                                         <div>
                                             <span className="block font-bold text-[#6c7aa6] mb-1">Pages</span>
-                                            <span className="text-[#1b1f2a] font-semibold">{currentEdition?.pages || book.pages || "N/A"}</span>
+                                            <span className="text-[#1b1f2a] font-semibold">{currentEdition?.pages || book.editions?.[0]?.pages || book.pages || "N/A"}</span>
                                         </div>
                                         <div>
                                             <span className="block font-bold text-[#6c7aa6] mb-1">Publisher</span>
-                                            <span className="text-[#1b1f2a] font-semibold">{currentEdition?.publisher || book.publisher || "N/A"}</span>
+                                            <span className="text-[#1b1f2a] font-semibold">{currentEdition?.publisher || book.editions?.[0]?.publisher || book.publisher || "N/A"}</span>
                                         </div>
                                         {(currentEdition?.isbn || (!currentEdition && book.editions?.[0]?.isbn)) && (
                                             <div>
@@ -699,6 +710,12 @@ export default function BookDetailPage() {
                                         </div>
                                         <h4 className={`font-bold text-sm line-clamp-1 ${isSelected ? 'text-accent' : 'text-primaryText'}`}>{edition.format || "Hardcover"}</h4>
                                         <p className="text-xs text-primaryText/60 font-medium mt-1">{edition.publishedYear || edition.publisher || book.year}</p>
+                                        {/* Show more edition details for clarity */}
+                                        <div className="mt-1 text-xs text-primaryText/70">
+                                            {edition.pages && <div>Pages: {edition.pages}</div>}
+                                            {edition.publisher && <div>Publisher: {edition.publisher}</div>}
+                                            {edition.language && <div>Lang: {edition.language}</div>}
+                                        </div>
                                     </article>
                                 );
                             })}
@@ -718,12 +735,6 @@ export default function BookDetailPage() {
                                     <h3 className="text-xs font-bold text-gray-400 uppercase tracking-widest">About the Author</h3>
                                     <Link href={`/author/${author.id}`} className="text-3xl font-bold text-gray-900 hover:text-indigo-600 transition-colors">{author.name}</Link>
                                 </div>
-                                <button
-                                    onClick={handleFollowToggle}
-                                    className={`px-8 py-3 rounded-xl font-bold border-2 transition-all ${isFollowing ? 'border-gray-200 text-gray-500 hover:bg-gray-100' : 'bg-indigo-600 border-indigo-600 text-white hover:bg-indigo-700'}`}
-                                >
-                                    {isFollowing ? 'Following' : 'Follow Author'}
-                                </button>
                             </div>
                             <p className="text-gray-600 leading-relaxed line-clamp-4">{author.description}</p>
                             <Link href={`/author/${author.id}`} className="inline-block text-indigo-600 font-bold hover:underline">Full biography & more books →</Link>

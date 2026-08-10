@@ -2,6 +2,10 @@
 
 import React, { createContext, useContext, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
+import { fetchPreferences } from "@/lib/api";
+import { UserPreferenceTracker } from "@/lib/algorithms";
+
+const API_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:3005";
 
 export interface User {
   id: string | number;
@@ -55,6 +59,17 @@ function normalizeUser(rawUser: unknown, fallbackUsername?: string): User | null
   return { ...u, id, username: normalizedUsername } as User;
 }
 
+async function syncPreferencesToLocal(userId: string | number) {
+  try {
+    const prefs = await fetchPreferences();
+    if (prefs) {
+      if (prefs.shelves) localStorage.setItem(`bookShelves_${userId}`, JSON.stringify(prefs.shelves));
+      if (prefs.followedAuthors) localStorage.setItem(`followedAuthors_${userId}`, JSON.stringify(prefs.followedAuthors));
+      if (prefs.interactions) localStorage.setItem(`user_interactions_${userId}`, JSON.stringify(prefs.interactions));
+    }
+  } catch(e) { console.error(e); }
+}
+
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
   const [loading, setLoading] = useState(true);
@@ -84,29 +99,41 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     // Always fetch fresh profile from backend if we have a token
     const freshToken = localStorage.getItem("token");
     if (freshToken) {
-      fetch("http://localhost:3005/auth/profile", {
-        headers: { "Authorization": `Bearer ${freshToken}` }
-      })
-        .then(res => {
-          if (res.ok) return res.json();
-          throw new Error("Failed to fetch profile");
-        })
-        .then(data => {
+      (async () => {
+        try {
+          const response = await fetch(`${API_URL}/auth/profile`, {
+            headers: { "Authorization": `Bearer ${freshToken}` }
+          });
+
+          if (response.status === 401 || response.status === 403) {
+            localStorage.removeItem("currentUser");
+            localStorage.removeItem("token");
+            setUser(null);
+            return;
+          }
+
+          if (!response.ok) {
+            console.warn("Profile fetch failed with status", response.status);
+            return;
+          }
+
+          const data = await response.json();
           const normalized = normalizeUser(data);
           if (normalized) {
             setUser(normalized);
+            syncPreferencesToLocal(normalized.id);
             try {
               localStorage.setItem("currentUser", JSON.stringify(normalized));
             } catch (e) {
               console.error("Failed to update localStorage with fresh profile", e);
             }
           }
-        })
-        .catch(err => {
-          console.error("Session validation failed", err);
-          // Optionally logout if 401, but for now just log
-        })
-        .finally(() => setLoading(false));
+        } catch (err) {
+          console.warn("Profile fetch error", err);
+        } finally {
+          setLoading(false);
+        }
+      })();
     } else {
       setLoading(false);
     }
@@ -114,7 +141,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   const login = async (username: string, pass: string) => {
     try {
-      const response = await fetch("http://localhost:3005/auth/login", {
+      const response = await fetch(`${API_URL}/auth/login`, {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
@@ -133,6 +160,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         setUser(normalized);
         localStorage.setItem("currentUser", JSON.stringify(normalized));
         if (data?.token) localStorage.setItem("token", data.token);
+        await syncPreferencesToLocal(normalized.id);
+        
+        // Merge guest data after sync
+        const tracker = new UserPreferenceTracker(normalized.id);
+        tracker.mergeGuestData(normalized.id);
+        
         return { success: true };
       } else {
         return { success: false, message: data.message || "Login failed." };
@@ -145,7 +178,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   const register = async (name: string, email: string, pass: string) => {
     try {
-      const response = await fetch("http://localhost:3005/auth/register", {
+      const response = await fetch(`${API_URL}/auth/register`, {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
@@ -165,6 +198,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           setUser(normalized);
           localStorage.setItem("currentUser", JSON.stringify(normalized));
           if (data?.token) localStorage.setItem("token", data.token);
+          
+          // Merge guest data for newly registered users
+          const tracker = new UserPreferenceTracker(normalized.id);
+          tracker.mergeGuestData(normalized.id);
         }
         return { success: true };
       } else {
@@ -181,7 +218,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
     try {
       const token = localStorage.getItem("token");
-      const response = await fetch("http://localhost:3005/auth/profile", {
+      const response = await fetch(`${API_URL}/auth/profile`, {
         method: "PUT",
         headers: {
           "Content-Type": "application/json",

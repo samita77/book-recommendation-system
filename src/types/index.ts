@@ -40,12 +40,14 @@ export interface Author {
     id: number;
     name: string;
     born?: string;
+    death?: string;
     placeOfBirth?: string;
     genre?: string[] | string;
     books?: string[] | string;
     description?: string;
     image?: string;
     slug?: string;
+    website?: string;
 }
 
 // Frontend and Interaction Types
@@ -64,10 +66,12 @@ export interface Rating {
 }
 
 export interface UserInteraction {
-    bookId: number;
-    type: 'view' | 'rating' | 'search' | 'click';
+    bookId?: number;
+    type: 'view' | 'rating' | 'search' | 'click' | 'genre_filter';
     timestamp: number;
     value?: number; // For ratings
+    genre?: string; // For genre_filter
+    query?: string; // For search
 }
 
 export interface SearchResult {

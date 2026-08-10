@@ -5,7 +5,7 @@ import Link from 'next/link'
 import Image from 'next/image'
 import { Eye, Edit, Trash2, X, Star, Save } from 'lucide-react'
 import { UserPreferenceTracker } from '@/lib/algorithms'
-import { fetchBookDetails } from '@/lib/api'
+import { fetchBookDetails, submitRating, submitReview } from '@/lib/api'
 import { Book as ApiBook } from '@/types'
 import { useAuth } from '@/contexts/AuthContext'
 
@@ -105,7 +105,7 @@ const ViewModal = ({ isOpen, onClose, book, onEdit }: { isOpen: boolean, onClose
     )
 }
 
-const EditModal = ({ isOpen, onClose, book, onSave }: { isOpen: boolean, onClose: () => void, book: MergedBook | null, onSave: (data: any) => void }) => {
+const EditModal = ({ isOpen, onClose, book, onSave, isSaving }: { isOpen: boolean, onClose: () => void, book: MergedBook | null, onSave: (data: any) => void, isSaving: boolean }) => {
     const [rating, setRating] = useState(0);
     const [shelf, setShelf] = useState('');
     const [review, setReview] = useState('');
@@ -198,9 +198,10 @@ const EditModal = ({ isOpen, onClose, book, onSave }: { isOpen: boolean, onClose
                     <button onClick={onClose} className="px-4 py-2 text-gray-600 hover:bg-gray-100 rounded">Cancel</button>
                     <button 
                         onClick={() => onSave({ rating, shelf, review, dateRead: dateRead ? new Date(dateRead).getTime() : undefined })}
-                        className="px-6 py-2 bg-blue-600 text-white rounded hover:bg-blue-700 font-medium"
+                        disabled={isSaving}
+                        className={`px-6 py-2 rounded text-white font-medium transition-all ${isSaving ? 'bg-gray-400 cursor-not-allowed' : 'bg-blue-600 hover:bg-blue-700'}`}
                     >
-                        Save
+                        {isSaving ? 'Saving...' : 'Save'}
                     </button>
                 </div>
              </div>
@@ -238,6 +239,7 @@ const Page = () => {
   const [isViewOpen, setIsViewOpen] = useState(false)
   const [isEditOpen, setIsEditOpen] = useState(false)
   const [isDeleteOpen, setIsDeleteOpen] = useState(false)
+  const [isSaving, setIsSaving] = useState(false)
 
   const [currentShelf, setCurrentShelf] = useState<string>('all')
   
@@ -291,12 +293,40 @@ const Page = () => {
     loadLibrary()
   }, [refreshKey, user?.id])
 
-  const handleSaveEdit = (data: any) => {
-      if (!selectedBook) return;
+  const handleSaveEdit = async (data: any) => {
+      if (!selectedBook || isSaving) return;
+      setIsSaving(true);
       const tracker = new UserPreferenceTracker(user?.id);
+      
+      // Update local storage and user preferences (shelves)
       tracker.updateBookProgress(selectedBook.id, data);
-      setIsEditOpen(false);
-      setRefreshKey(prev => prev + 1);
+      
+      // Sync with global rating/review system
+      try {
+          const promises = [];
+          
+          // Submit rating if changed or new
+          if (data.rating !== undefined && data.rating !== (selectedBook.userRating || 0)) {
+              console.log(`Syncing rating for book ${selectedBook.id}: ${data.rating}`);
+              promises.push(submitRating(selectedBook.id, data.rating));
+          }
+          
+          // Submit review if changed or new
+          if (data.review !== undefined && data.review !== (selectedBook.userReview || '') && data.review.trim() !== "") {
+              console.log(`Syncing review for book ${selectedBook.id}`);
+              promises.push(submitReview(selectedBook.id, data.review));
+          }
+          
+          if (promises.length > 0) {
+              await Promise.all(promises);
+          }
+      } catch (error) {
+          console.error("Failed to sync global rating/review", error);
+      } finally {
+          setIsSaving(false);
+          setIsEditOpen(false);
+          setRefreshKey(prev => prev + 1);
+      }
   }
 
   const handleDelete = () => {
@@ -571,6 +601,7 @@ const Page = () => {
         onClose={() => setIsEditOpen(false)} 
         book={selectedBook} 
         onSave={handleSaveEdit} 
+        isSaving={isSaving}
       />
 
       <DeleteModal 

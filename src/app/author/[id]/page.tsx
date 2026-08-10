@@ -1,42 +1,27 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { useParams, useRouter } from 'next/navigation';
+import { useParams } from 'next/navigation';
 import Link from 'next/link';
-import { useAuth } from '../../../contexts/AuthContext';
 import { Author, Book } from '@/types';
 import { fetchAuthor, fetchBooks } from '@/lib/api';
-import { UserPreferenceTracker } from '@/lib/algorithms';
 import BookCard from '@/components/BookCard';
 import { parseIdFromSlug } from '@/lib/utils';
 
 export default function AuthorPage() {
   const params = useParams();
-  const router = useRouter();
-  const { user } = useAuth();
   const rawId = params.id as string;
   const authorId = parseIdFromSlug(rawId);
 
   const [author, setAuthor] = useState<Author | null>(null);
   const [authorBooks, setAuthorBooks] = useState<Book[]>([]);
   const [loading, setLoading] = useState(true);
-  const [isFollowing, setIsFollowing] = useState(false);
 
   useEffect(() => {
     if (authorId) {
       loadAuthorData();
-      const tracker = new UserPreferenceTracker(user?.id);
-      const followed = tracker.getFollowedAuthors();
-      setIsFollowing(followed.includes(parseInt(authorId)));
     }
-  }, [authorId, user?.id]);
-
-  const handleFollowToggle = () => {
-    if (!user) { router.push('/login'); return; }
-    const tracker = new UserPreferenceTracker(user.id);
-    const following = tracker.toggleFollowAuthor(parseInt(authorId));
-    setIsFollowing(following);
-  };
+  }, [authorId]);
 
   const loadAuthorData = async () => {
     try {
@@ -46,12 +31,12 @@ export default function AuthorPage() {
 
       // 2. Fetch all books and filter client-side to ensure strict author matching
       // (Backend filtering might be loose or returning all books if param doesn't match exactly)
-      const allBooks = await fetchBooks(); 
+      const allBooks = await fetchBooks();
       if (Array.isArray(allBooks)) {
-          const filteredBooks = allBooks.filter(book => String(book.authorid) === String(authorId));
-          setAuthorBooks(filteredBooks);
+        const filteredBooks = allBooks.filter(book => String(book.authorid) === String(authorId));
+        setAuthorBooks(filteredBooks);
       } else {
-          setAuthorBooks([]);
+        setAuthorBooks([]);
       }
 
       setLoading(false);
@@ -104,6 +89,12 @@ export default function AuthorPage() {
                   <span className="text-[#553a49] font-medium">{author.born} {author.placeOfBirth && `in ${author.placeOfBirth}`}</span>
                 </div>
               )}
+              {author.death && (
+                <div className="text-sm">
+                  <span className="font-semibold block text-[#553a49] uppercase tracking-wider text-xs mb-1">Died</span>
+                  <span className="text-[#553a49] font-medium">{author.death}</span>
+                </div>
+              )}
               {author.genre && (
                 <div className="text-sm">
                   <span className="font-semibold block text-[#553a49] uppercase tracking-wider text-xs mb-1">Primary Genres</span>
@@ -112,21 +103,15 @@ export default function AuthorPage() {
                   </span>
                 </div>
               )}
-            </div>
-            <button
-              onClick={handleFollowToggle}
-              className="bg-[#b88b4a] text-[#362417] px-8 py-2.5 rounded-lg transition-all shadow-sm active:scale-95 font-semibold flex items-center gap-2"
-            >
-              {isFollowing ? (
-                <>
-                  <span>✓ Following</span>
-                </>
-              ) : (
-                <>
-                  <span>Follow Author</span>
-                </>
+              {author.website && (
+                <div className="text-sm">
+                  <span className="font-semibold block text-[#553a49] uppercase tracking-wider text-xs mb-1">Website</span>
+                  <a href={author.website.startsWith('http') ? author.website : `https://${author.website}`} target="_blank" rel="noopener noreferrer" className="text-indigo-600 hover:underline font-medium">
+                    {author.website}
+                  </a>
+                </div>
               )}
-            </button>
+            </div>
           </div>
         </div>
       </div>

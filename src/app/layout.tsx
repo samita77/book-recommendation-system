@@ -1,7 +1,8 @@
 import type { Metadata } from "next";
+// @ts-ignore
 import "./globals.css";
 
-import Nav from "./components/layout/Nav";
+import Nav from "@/components/Nav";
 import { AuthProvider } from "../contexts/AuthContext";
 
 export const metadata: Metadata = {

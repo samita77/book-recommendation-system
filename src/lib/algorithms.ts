@@ -1,5 +1,8 @@
 import { Book, Rating, UserInteraction, SearchResult, PaginationState } from '@/types';
 import { reviewAwareService, ReviewSentiment } from '@/services/reviewAwareService';
+import { syncShelf, syncFollowedAuthor } from '@/lib/api';
+
+const reviewBreakdownCache = new Map<string, { key: string; breakdown: ReviewSentiment }>();
 
 /**
  * RATING AGGREGATION
@@ -113,8 +116,42 @@ export function getContentBasedRecommendations(
     allBooks: Book[],
     limit: number = 10
 ): Book[] {
-    const scored = allBooks
-        .filter(b => b.id !== targetBook.id)
+    const targetGenres = new Set(
+        Array.isArray(targetBook.genre)
+            ? targetBook.genre
+            : (targetBook.genre ? [targetBook.genre] : [])
+    );
+    const targetYear = targetBook.year ? parseInt(targetBook.year) : undefined;
+    const targetRating = targetBook.averageRating;
+
+    const candidates = allBooks.filter(book => {
+        if (book.id === targetBook.id) return false;
+
+        if (targetBook.authorid && book.authorid === targetBook.authorid) return true;
+        if (targetBook.author && book.author === targetBook.author) return true;
+
+        if (targetGenres.size > 0 && book.genre) {
+            const bookGenres = Array.isArray(book.genre) ? book.genre : [book.genre];
+            if (bookGenres.some(g => targetGenres.has(g))) return true;
+        }
+
+        if (targetYear && book.year) {
+            const year = parseInt(book.year);
+            if (!isNaN(year) && Math.abs(year - targetYear) <= 3) return true;
+        }
+
+        if (targetRating !== undefined && book.averageRating !== undefined) {
+            if (Math.abs(book.averageRating - targetRating) <= 0.5) return true;
+        }
+
+        return false;
+    });
+
+    const pool = candidates.length > 0
+        ? candidates
+        : allBooks.filter(b => b.id !== targetBook.id);
+
+    const scored = pool
         .map(book => ({
             book,
             score: calculateContentSimilarity(targetBook, book)
@@ -202,16 +239,29 @@ export class UserPreferenceTracker {
     }
 
     getPreferredGenres(): string[] {
-        // Placeholder for genre analysis
-        return [];
+        const genreCounts: Record<string, number> = {};
+        
+        this.interactions.forEach(i => {
+            if (i.type === 'genre_filter' && i.genre) {
+                genreCounts[i.genre] = (genreCounts[i.genre] || 0) + 2; // Higher weight for explicit filters
+            } else if (i.type === 'search' && i.query) {
+                // Future: extract genres from search query if needed
+            } else if (i.type === 'view' && i.bookId) {
+                // We don't have book details here easily, but we could analyze viewed book genres if we passed them in
+            }
+        });
+
+        return Object.entries(genreCounts)
+            .sort((a, b) => b[1] - a[1])
+            .map(([genre]) => genre);
     }
 
     getRecentlyViewed(limit: number = 10): number[] {
         return this.interactions
-            .filter(i => i.type === 'view')
+            .filter(i => (i.type === 'view' || i.type === 'click') && i.bookId !== undefined)
             .sort((a, b) => b.timestamp - a.timestamp)
             .slice(0, limit)
-            .map(i => i.bookId);
+            .map(i => i.bookId as number);
     }
 
     // Following Logic
@@ -235,6 +285,7 @@ export class UserPreferenceTracker {
         }
 
         localStorage.setItem(this.STORAGE_KEY_AUTHORS, JSON.stringify(followed));
+        syncFollowedAuthor(authorId).catch(console.error);
         return isFollowing;
     }
 
@@ -293,16 +344,19 @@ export class UserPreferenceTracker {
 
         if (shelf) {
             const existing = shelves[bookId];
+            // Always update dateAdded to now on any edit
             if (typeof existing === 'object' && existing !== null) {
-                shelves[bookId] = { ...existing, shelf };
+                shelves[bookId] = { ...existing, shelf, dateAdded: Date.now() };
             } else {
                 shelves[bookId] = {
                     shelf,
                     dateAdded: Date.now()
                 };
             }
+            syncShelf(bookId, shelves[bookId]).catch(console.error);
         } else {
             delete shelves[bookId];
+            syncShelf(bookId, null).catch(console.error);
         }
 
         localStorage.setItem(this.STORAGE_KEY_SHELVES, JSON.stringify(shelves));
@@ -313,6 +367,14 @@ export class UserPreferenceTracker {
         const saved = localStorage.getItem(this.STORAGE_KEY_SHELVES);
         const shelves = saved ? JSON.parse(saved) : {};
 
+        // Minimal validation: only save review if non-empty
+        const review = data.review && data.review.trim().length > 0 ? data.review.trim() : undefined;
+        // Minimal validation: only save rating if valid (1-5)
+        let rating = data.rating;
+        if (typeof rating === 'number' && (rating < 1 || rating > 5)) {
+            rating = undefined;
+        }
+
         const existing = shelves[bookId];
         const base = (typeof existing === 'object' && existing !== null)
             ? existing
@@ -320,24 +382,30 @@ export class UserPreferenceTracker {
 
         shelves[bookId] = {
             ...base,
-            ...data
+            ...data,
+            ...(review !== undefined ? { review } : {}),
+            ...(rating !== undefined ? { rating } : {}),
+            dateAdded: Date.now() // Always update dateAdded on edit
         };
 
         localStorage.setItem(this.STORAGE_KEY_SHELVES, JSON.stringify(shelves));
+        syncShelf(bookId, shelves[bookId]).catch(console.error);
     }
 
     setBookRating(bookId: number, rating: number) {
         if (typeof window === 'undefined') return;
+        // Minimal validation: only accept ratings 1-5
+        if (typeof rating !== 'number' || rating < 1 || rating > 5) return;
         const saved = localStorage.getItem(this.STORAGE_KEY_SHELVES);
         const shelves = saved ? JSON.parse(saved) : {};
 
         const existing = shelves[bookId];
-        // If book exists (object or string), update/convert it. If not, create it.
+        // Always update dateAdded to now on rating
         if (existing) {
             if (typeof existing === 'string') {
                 shelves[bookId] = { shelf: existing, dateAdded: Date.now(), rating };
             } else {
-                shelves[bookId] = { ...existing, rating };
+                shelves[bookId] = { ...existing, rating, dateAdded: Date.now() };
             }
         } else {
             // Rating a book that isn't shelved - default to 'read'?
@@ -348,6 +416,7 @@ export class UserPreferenceTracker {
             };
         }
         localStorage.setItem(this.STORAGE_KEY_SHELVES, JSON.stringify(shelves));
+        syncShelf(bookId, shelves[bookId]).catch(console.error);
     }
 
     // Community Reviews (Mocked via LocalStorage)
@@ -359,9 +428,48 @@ export class UserPreferenceTracker {
 
     addComment(bookId: number, user: string, text: string) {
         if (typeof window === 'undefined') return;
+        // Minimal validation: ignore empty or whitespace-only comments
+        if (!text || text.trim().length === 0) return;
         const comments = this.getComments(bookId);
-        comments.unshift({ user, text, date: Date.now() });
+        comments.unshift({ user, text: text.trim(), date: Date.now() });
         localStorage.setItem(`comments_${bookId}`, JSON.stringify(comments));
+    }
+
+    mergeGuestData(userId: string | number): void {
+        try {
+            const GUEST_KEY = 'user_interactions';
+            const guestStored = localStorage.getItem(GUEST_KEY);
+            if (!guestStored) return;
+
+            const guestInteractions: UserInteraction[] = JSON.parse(guestStored);
+            if (guestInteractions.length === 0) return;
+
+            // Load current user interactions
+            const userKey = `user_interactions_${userId}`;
+            const userStored = localStorage.getItem(userKey);
+            let userInteractions: UserInteraction[] = userStored ? JSON.parse(userStored) : [];
+
+            // Merge and de-duplicate by bookId + type + timestamp (rough)
+            const existingKeys = new Set(userInteractions.map(i => `${i.bookId}-${i.type}-${i.timestamp}`));
+            
+            const newInteractions = guestInteractions.filter(i => !existingKeys.has(`${i.bookId}-${i.type}-${i.timestamp}`));
+            
+            // Limit merged interactions to last 20
+            const recentMerged = newInteractions.slice(-20);
+            userInteractions = [...userInteractions, ...recentMerged].slice(-100);
+
+            localStorage.setItem(userKey, JSON.stringify(userInteractions));
+            
+            // Clear guest interactions after merge
+            localStorage.removeItem(GUEST_KEY);
+            
+            // Reload into memory if this instance is for the user
+            if (String(this.userId) === String(userId)) {
+                this.interactions = userInteractions;
+            }
+        } catch (e) {
+            console.error('Failed to merge guest data:', e);
+        }
     }
 
     private loadFromStorage(): void {
@@ -656,6 +764,43 @@ export function sortByRating(books: Book[]): Book[] {
 }
 
 /**
+ * SORT BY BAYESIAN AVERAGE RATING
+ * Reduces small-sample bias in top-rated rankings
+ */
+export function sortByBayesianRating(books: Book[], m: number = 50, minRatings: number = 5): Book[] {
+    const { totalScore, totalRatings } = books.reduce(
+        (acc, b) => {
+            const count = b.ratingsCount || 0;
+
+            
+            const avg = b.averageRating || 0;
+            acc.totalRatings += count;
+            acc.totalScore += avg * count;
+            return acc;
+        },
+        { totalScore: 0, totalRatings: 0 }
+    );
+
+    const globalAverage = totalRatings > 0 ? totalScore / totalRatings : 0;
+
+    return [...books].filter(b => (b.ratingsCount || 0) >= minRatings).sort((a, b) => {
+        const vA = a.ratingsCount || 0;
+        const vB = b.ratingsCount || 0;
+        const rA = a.averageRating || 0;
+        const rB = b.averageRating || 0;
+
+        const scoreA = (vA / (vA + m)) * rA + (m / (vA + m)) * globalAverage;
+        const scoreB = (vB / (vB + m)) * rB + (m / (vB + m)) * globalAverage;
+
+        if (scoreB !== scoreA) {
+            return scoreB - scoreA;
+        }
+
+        return vB - vA;
+    });
+}
+
+/**
  * FILTER BY GENRE
  */
 export function filterByGenre(books: Book[], genreName: string): Book[] {
@@ -712,6 +857,13 @@ function getReviewBreakdownFromComments(bookId: number): ReviewSentiment {
         return { positive: 0, negative: 0, neutral: 0 };
     }
 
+    const latestDate = comments[0]?.date ?? 0;
+    const cacheKey = `${bookId}:${comments.length}:${latestDate}`;
+    const cached = reviewBreakdownCache.get(String(bookId));
+    if (cached && cached.key === cacheKey) {
+        return cached.breakdown;
+    }
+
     let positive = 0;
     let negative = 0;
     let neutral = 0;
@@ -727,7 +879,9 @@ function getReviewBreakdownFromComments(bookId: number): ReviewSentiment {
         }
     });
 
-    return { positive, negative, neutral };
+    const breakdown = { positive, negative, neutral };
+    reviewBreakdownCache.set(String(bookId), { key: cacheKey, breakdown });
+    return breakdown;
 }
 
 /**
@@ -787,14 +941,5 @@ export function getReviewIndicator(book: Book): string | null {
  * Enhanced version that considers ratings and sentiment
  */
 export function calculateWeightedScore(book: Book): number {
-    const baseScore = calculatePopularityScore(book);
-    let multiplier = 1;
-
-    const sentiment = getReviewSentiment(book.id);
-    if (sentiment === 'positive') multiplier += 0.2;
-    if (sentiment === 'negative') multiplier -= 0.1; // Don't suppress too much
-
-    if ((book.averageRating || 0) > 4.5) multiplier += 0.1;
-
-    return baseScore * multiplier;
+    return calculatePopularityScore(book);
 }
